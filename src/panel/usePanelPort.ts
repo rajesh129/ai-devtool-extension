@@ -15,6 +15,7 @@ export function usePanelPort() {
   const [aiStates, setAiStates]           = useState<Record<string, AIState>>({})
   const [keyboardTriggeredId, setKeyboardTriggeredId] = useState<string | null>(null)
   const portRef                           = useRef<chrome.runtime.Port | null>(null)
+  const [godModeMessages, setGodModeMessages] = useState<MessageType[]>([])
 
   useEffect(() => {
     let cancelled = false
@@ -125,6 +126,16 @@ export function usePanelPort() {
             }))
             setKeyboardTriggeredId(msg.errorId)
           }
+
+          if (
+            msg.kind === 'RESOURCES_LIST' ||
+            msg.kind === 'GOD_CHUNK'      ||
+            msg.kind === 'GOD_ANALYSE_DONE' ||
+            msg.kind === 'GOD_REVIEW_DONE'  ||
+            msg.kind === 'GOD_ERROR'
+        ) {
+            setGodModeMessages(prev => [...prev.slice(-50), msg])
+        }
         })
 
         port.onDisconnect.addListener(() => {
@@ -161,5 +172,5 @@ export function usePanelPort() {
     }))
   }
 
-  return { errors, connected, sendMessage, aiStates, initAiState, keyboardTriggeredId }
+  return { errors, connected, sendMessage, aiStates, initAiState, keyboardTriggeredId, godModeMessages }
 }

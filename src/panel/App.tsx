@@ -3,50 +3,47 @@ import { usePanelPort } from './usePanelPort'
 import { Header } from './components/Header'
 import { ErrorFeed } from './components/ErrorFeed'
 import { SettingsDrawer } from './components/SettingsDrawer'
+import { GodModePanel } from './components/GodModePanel'          // ← add
 import type { ErrorPayload, MessageType } from '../types'
 
 export default function App() {
   const {
-  errors, connected, sendMessage,
-  aiStates, initAiState, keyboardTriggeredId
-} = usePanelPort()
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+    errors, connected, sendMessage,
+    aiStates, initAiState, keyboardTriggeredId,
+    godModeMessages,                                              // ← add
+  } = usePanelPort()
+
+  const [selectedId, setSelectedId]     = useState<string | null>(null)
   const [showSettings, setShowSettings] = useState(false)
-  const nowRef = useRef<number | null>(null)
+  const [godMode, setGodMode]           = useState(false)        // ← add
+  const nowRef                          = useRef<number | null>(null)
   // eslint-disable-next-line react-hooks/refs
-  const [now, setNow] = useState<number>(() => nowRef.current ?? Date.now())
+  const [now, setNow]                   = useState<number>(() => nowRef.current ?? Date.now())
 
-  // Derive the active selection — keyboard trigger acts as a fallback
-    // No useEffect needed, no state sync, no cascading renders
-    const activeId = selectedId ?? keyboardTriggeredId
+  const activeId = selectedId ?? keyboardTriggeredId
 
-  // Update it periodically without triggering renders
-    useEffect(() => {
-    // read the ref outside of render and update state once (or subscribe here if needed)
+  useEffect(() => {
     setNow(nowRef.current ?? Date.now())
-
-    // Optional: if you want a live clock, uncomment the interval:
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [])
 
-  // Auto-select when keyboard shortcut fires
-    useEffect(() => {
+  useEffect(() => {
     if (keyboardTriggeredId) {
-        setSelectedId(keyboardTriggeredId)
+      setSelectedId(keyboardTriggeredId)
     }
-    }, [keyboardTriggeredId])
+  }, [keyboardTriggeredId])
 
   function handleExplain(err: ErrorPayload) {
     setSelectedId(err.id)
     initAiState(err.id)
     sendMessage({
-        kind: 'AI_REQUEST',
-        errorId: err.id,
-        payload: err,
-        sourceContext: aiStates[err.id]?.sourceContext ?? null,  // ← pass it
+      kind: 'AI_REQUEST',
+      errorId: err.id,
+      payload: err,
+      sourceContext: aiStates[err.id]?.sourceContext ?? null,
     } satisfies MessageType)
-    }
+  }
 
   function handleClear() {
     chrome.storage.session.set({ errors: [] })
@@ -55,11 +52,15 @@ export default function App() {
 
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        
+
       <Header
         connected={connected}
         errorCount={errors.length}
         errors={errors}
         now={now}
+        godMode={godMode}                                        // ← add
+        onGodMode={() => setGodMode(g => !g)}                   // ← add
         onSettings={() => setShowSettings(s => !s)}
         onClear={handleClear}
       />
@@ -68,13 +69,31 @@ export default function App() {
         <SettingsDrawer onClose={() => setShowSettings(false)} />
       )}
 
+      <div style={{
+      overflowY: 'auto',
+      padding: '8px',
+      scrollbarWidth: 'thin',
+      scrollbarColor: 'var(--border) transparent',
+    }}>
+
+      {/* God Mode panel — shown below header when active */}
+      {godMode && (                                             // ← add block
+        <GodModePanel
+          sendMessage={sendMessage}
+          godModeMessages={godModeMessages}
+        />
+      )}
+
       <ErrorFeed
         errors={errors}
         aiStates={aiStates}
-        selectedId={activeId}        // ← was selectedId
+        selectedId={activeId}
         onExplain={handleExplain}
         onSelect={setSelectedId}
       />
+    </div>
+
+
     </div>
   )
 }

@@ -8,9 +8,11 @@ interface Props {
   onClear: () => void
   errors: GroupedError[]
   now: number 
+  godMode: boolean
+  onGodMode: () => void
 }
 
-export function Header({ connected, errorCount, onSettings, onClear, errors, now }: Props) {
+export function Header({ connected, errorCount, onSettings, onClear, errors, now, godMode, onGodMode }: Props) {
   return (
     <div style={{
       display: 'flex',
@@ -85,6 +87,18 @@ export function Header({ connected, errorCount, onSettings, onClear, errors, now
       <button onClick={onSettings} style={ghostBtn}>
         Settings
       </button>
+
+      <button
+        onClick={onGodMode}
+        style={{
+            ...ghostBtn,
+            background: godMode ? 'var(--accent)' : 'none',
+            color: godMode ? '#fff' : 'var(--text-secondary)',
+            border: godMode ? 'none' : '1px solid var(--border)',
+        }}
+        >
+        God Mode
+        </button>
 
       <style>{`
         @keyframes pulse {

@@ -23,12 +23,7 @@ export function ErrorFeed({ errors, aiStates, selectedId, onExplain, onSelect }:
 
   return (
     <div style={{
-      flex: 1,
-      overflowY: 'auto',
-      padding: '8px',
-      scrollbarWidth: 'thin',
-      scrollbarColor: 'var(--border) transparent',
-    }}>
+      flex: 1,}}>
       {errors.map(group => (
     <ErrorCard
         key={group.payload.id}
