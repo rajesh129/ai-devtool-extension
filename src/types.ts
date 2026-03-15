@@ -1,3 +1,12 @@
+export interface SourceContext {
+  fileName: string           // resolved original filename
+  lines: string[]            // the actual source lines
+  errorLine: number          // 1-based line number in the file
+  startLine: number          // first line of the snippet
+  isMinified: boolean        // true if source map was used
+  originalFile: string | null // original path from source map
+}
+
 export interface ErrorPayload {
   id: string
   type: 'js_error' | 'promise_rejection' | 'network_error'
@@ -8,7 +17,8 @@ export interface ErrorPayload {
   column: number | null
   timestamp: number
   pageUrl: string
-  framework: string | null 
+  framework: string | null
+  sourceContext: SourceContext | null   // ← new
 }
 
 export interface GroupedError {
@@ -31,4 +41,6 @@ export type MessageType =
   | { kind: 'AI_CHUNK'; errorId: string; chunk: string }
   | { kind: 'AI_DONE'; errorId: string; explanation: AIExplanation }
   | { kind: 'AI_ERROR'; errorId: string; message: string }
-  | { kind: 'DEVTOOLS_OPENED'; tabId: number }        // ← new
+  | { kind: 'DEVTOOLS_OPENED'; tabId: number }       
+  | { kind: 'SOURCE_ENRICHED'; errorId: string; sourceContext: SourceContext }
+  | { kind: 'AI_REQUEST'; errorId: string; payload: ErrorPayload; sourceContext: SourceContext | null }

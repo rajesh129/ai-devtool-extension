@@ -1,4 +1,4 @@
-import type { ErrorPayload, AIExplanation, GroupedError } from '../../types'
+import type { ErrorPayload, AIExplanation, GroupedError, SourceContext } from '../../types'
 import { ErrorCard } from './ErrorCard'
 import { EmptyState } from './EmptyState'
 
@@ -7,6 +7,7 @@ interface AIState {
   streamText: string
   explanation: AIExplanation | null
   error: string | null
+  sourceContext: SourceContext | null
 }
 
 interface Props {

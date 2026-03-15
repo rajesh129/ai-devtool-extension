@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ErrorPayload, AIExplanation } from '../../types'
+import type { ErrorPayload, AIExplanation, SourceContext } from '../../types'
 import { ExplanationPanel } from './ExplanationPanel'
 
 interface AIState {
@@ -7,6 +7,7 @@ interface AIState {
   streamText: string
   explanation: AIExplanation | null
   error: string | null
+  sourceContext: SourceContext | null 
 }
 
 interface Props {
@@ -200,6 +201,7 @@ export function ErrorCard({ error, isSelected, aiState, onExplain, onSelect, cou
           explanation={aiState.explanation}
           isLoading={aiState.status === 'loading'}
           error={aiState.error}
+          sourceContext={aiState.sourceContext ?? null} 
         />
       )}
 

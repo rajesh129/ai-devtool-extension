@@ -1,47 +1,64 @@
-import type { ErrorPayload } from '../types'
+import type { ErrorPayload, SourceContext } from '../types'
 
-export const SYSTEM_PROMPT = `You are an expert JavaScript debugger embedded inside a browser DevTools extension.
+export const SYSTEM_PROMPT = `You are an expert JavaScript debugger embedded in browser DevTools.
 
-When given a browser error, you always respond in EXACTLY this format with these three section headers:
+When given a browser error WITH source code, you must:
+1. Identify the exact line causing the error (marked with →)
+2. Explain what is wrong with that specific code
+3. Provide a corrected version of the problematic code block
+
+When given a browser error WITHOUT source code, give general guidance.
+
+Always respond in EXACTLY this format:
 
 ## WHAT
-A 1-2 sentence plain English explanation of what went wrong. No jargon. Write as if explaining to a junior developer.
+1-2 sentence plain English explanation.
 
 ## WHY
-2-3 sentences on the root cause. Reference the specific code, variable names, or line numbers from the stack trace if available.
+Root cause referencing the specific code if available.
 
 ## FIX
-A numbered list of specific steps to fix this. Each step is actionable. Include corrected code snippets where relevant, wrapped in triple backticks.
+Numbered steps. Include a corrected code block if source was provided:
+\`\`\`
+// corrected code here
+\`\`\`
 
 Rules:
 - Never skip a section
-- Never add extra sections
-- Keep WHAT under 50 words
-- Keep FIX steps concrete — no vague advice like "check your code"
-- If stack trace is minified and unreadable, say so in WHY and give general fix steps`
+- Reference actual variable names and line numbers from the source
+- If source is minified and unreadable, say so explicitly`
 
-export function buildUserMessage(payload: ErrorPayload): string {
+export function buildUserMessage(
+  payload: ErrorPayload,
+  sourceContext?: SourceContext | null
+): string {
   const parts: string[] = []
 
-  // Add framework context at the top — this changes AI advice significantly
-  if (payload.framework) {
-    parts.push(`**Framework:** ${payload.framework}`)
-  }
+  if (payload.framework) parts.push(`**Framework:** ${payload.framework}`)
+  parts.push(`**Error:** ${payload.message}`)
+  parts.push(`**Type:** ${payload.type}`)
+  parts.push(`**Page:** ${payload.pageUrl}`)
 
-  parts.push(`**Error message:** ${payload.message}`)
-  parts.push(`**Error type:** ${payload.type}`)
-  parts.push(`**Page URL:** ${payload.pageUrl}`)
+  if (sourceContext) {
+    // This is the key upgrade — AI now sees the actual code
+    const fileName = sourceContext.originalFile ?? sourceContext.fileName
+    parts.push(`**File:** ${fileName}`)
+    parts.push(`**Error at line:** ${sourceContext.errorLine}`)
+    parts.push(`\n**Source code (lines ${sourceContext.startLine}–${sourceContext.startLine + sourceContext.lines.length - 1}):**`)
 
-  if (payload.source) {
-    parts.push(`**Source file:** ${payload.source}`)
-  }
+    // Add line numbers and highlight the error line
+    const numbered = sourceContext.lines.map((line, i) => {
+      const lineNum = sourceContext.startLine + i
+      const marker  = lineNum === sourceContext.errorLine ? '→ ' : '  '
+      return `${marker}${String(lineNum).padStart(4)} | ${line}`
+    }).join('\n')
 
-  if (payload.line !== null) {
-    parts.push(`**Location:** line ${payload.line}, column ${payload.column}`)
-  }
-
-  if (payload.stack) {
-    parts.push(`**Stack trace:**\n\`\`\`\n${payload.stack}\n\`\`\``)
+    parts.push(`\`\`\`\n${numbered}\n\`\`\``)
+    parts.push(`\nFocus your fix on the highlighted line (→) and surrounding context.`)
+  } else {
+    if (payload.source)  parts.push(`**Source:** ${payload.source}`)
+    if (payload.line)    parts.push(`**Location:** line ${payload.line}`)
+    if (payload.stack)   parts.push(`**Stack:**\n\`\`\`\n${payload.stack}\n\`\`\``)
   }
 
   return parts.join('\n\n')

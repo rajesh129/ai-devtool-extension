@@ -1,11 +1,12 @@
 import { useEffect, useState, useRef } from 'react'
-import type { AIExplanation, MessageType, GroupedError } from '../types'
+import type { AIExplanation, MessageType, GroupedError, SourceContext } from '../types'
 
 interface AIState {
   status: 'loading' | 'done' | 'error'
   streamText: string
   explanation: AIExplanation | null
   error: string | null
+  sourceContext: SourceContext | null 
 }
 
 export function usePanelPort() {
@@ -58,6 +59,20 @@ export function usePanelPort() {
             })
           }
 
+          // In port.onMessage handler
+            if (msg.kind === 'SOURCE_ENRICHED') {
+            setAiStates(prev => ({
+                ...prev,
+                [msg.errorId]: {
+                ...(prev[msg.errorId] ?? {
+                    status: 'loading', streamText: '',
+                    explanation: null, error: null,
+                }),
+                sourceContext: msg.sourceContext,
+                },
+            }))
+            }
+
           if (msg.kind === 'AI_CHUNK') {
             setAiStates(prev => ({
               ...prev,
@@ -77,6 +92,7 @@ export function usePanelPort() {
                 streamText: prev[msg.errorId]?.streamText ?? '',
                 explanation: msg.explanation,
                 error: null,
+                sourceContext: prev[msg.errorId]?.sourceContext ?? null,
               },
             }))
           }
@@ -89,6 +105,7 @@ export function usePanelPort() {
                 streamText: '',
                 explanation: null,
                 error: msg.message,
+                sourceContext: prev[msg.errorId]?.sourceContext ?? null,
               },
             }))
           }
@@ -103,6 +120,7 @@ export function usePanelPort() {
                 streamText: '',
                 explanation: null,
                 error: null,
+                sourceContext: prev[msg.errorId]?.sourceContext ?? null,
               },
             }))
             setKeyboardTriggeredId(msg.errorId)
@@ -139,7 +157,7 @@ export function usePanelPort() {
   function initAiState(errorId: string) {
     setAiStates(prev => ({
       ...prev,
-      [errorId]: { status: 'loading', streamText: '', explanation: null, error: null },
+      [errorId]: { status: 'loading', streamText: '', explanation: null, error: null, sourceContext: prev[errorId]?.sourceContext ?? null, },
     }))
   }
 

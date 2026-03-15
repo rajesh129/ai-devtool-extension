@@ -38,9 +38,14 @@ export default function App() {
     }, [keyboardTriggeredId])
 
   function handleExplain(err: ErrorPayload) {
-    setSelectedId(err.id)        // explicit click always wins
+    setSelectedId(err.id)
     initAiState(err.id)
-    sendMessage({ kind: 'AI_REQUEST', errorId: err.id, payload: err } satisfies MessageType)
+    sendMessage({
+        kind: 'AI_REQUEST',
+        errorId: err.id,
+        payload: err,
+        sourceContext: aiStates[err.id]?.sourceContext ?? null,  // ← pass it
+    } satisfies MessageType)
     }
 
   function handleClear() {

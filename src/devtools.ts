@@ -1,4 +1,5 @@
 /// <reference types="chrome" />
+import type { MessageType } from './types'
 
 chrome.devtools.panels.create(
   'AI DevTools',
@@ -7,10 +8,9 @@ chrome.devtools.panels.create(
   (panel) => {
     console.log('[AI DevTools] Panel registered')
 
-    // Log when user navigates to/from the AI DevTools tab
-    // Do NOT call sidePanel.open() here — setPanelBehavior handles it
     panel.onShown.addListener(() => {
-      console.log('[AI DevTools] Panel shown for tab', chrome.devtools.inspectedWindow.tabId)
+      console.log('[AI DevTools] Panel shown for tab',
+        chrome.devtools.inspectedWindow.tabId)
     })
 
     panel.onHidden.addListener(() => {
@@ -19,7 +19,7 @@ chrome.devtools.panels.create(
   }
 )
 
-// Self-healing port connection
+// Self-healing port — simple, no source reading here
 let port: chrome.runtime.Port | null = null
 
 function connect() {
@@ -27,13 +27,14 @@ function connect() {
     port = chrome.runtime.connect({ name: 'devtools-panel' })
     console.log('[AI DevTools] Port opened')
 
+    port.postMessage({ kind: 'PANEL_READY' } satisfies MessageType)
+
     port.onDisconnect.addListener(() => {
-      console.log('[AI DevTools] Port dropped — reconnecting in 500ms')
       port = null
       setTimeout(connect, 500)
     })
-  } catch (err) {
-    console.error('[AI DevTools] connect() failed:', err)
+
+  } catch {
     setTimeout(connect, 500)
   }
 }
@@ -44,12 +45,10 @@ connect()
 chrome.devtools.network.onRequestFinished.addListener((request) => {
   const status = request.response.status
   if (status < 400) return
-
-  // Skip non-HTTP requests
   if (!request.request.url.startsWith('http')) return
 
   request.getContent((body) => {
-    chrome.runtime.sendMessage({
+    const msg: MessageType = {
       kind: 'ERROR_CAPTURED',
       payload: {
         id: crypto.randomUUID(),
@@ -61,7 +60,16 @@ chrome.devtools.network.onRequestFinished.addListener((request) => {
         column: null,
         timestamp: Date.now(),
         pageUrl: String(chrome.devtools.inspectedWindow.tabId),
+        framework: null,
+        sourceContext: null,
       },
-    }).catch(() => {})
+    }
+
+    if (port) {
+      try { port.postMessage(msg) }
+      catch { chrome.runtime.sendMessage(msg).catch(() => {}) }
+    } else {
+      chrome.runtime.sendMessage(msg).catch(() => {})
+    }
   })
 })

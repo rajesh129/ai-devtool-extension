@@ -1,18 +1,25 @@
 import type { AIExplanation } from '../../types'
 import { StreamingText } from './StreamingText'
 import { SectionBlock } from './SectionBlock'
+import { SourceViewer } from './SourceViewer'
+import type { SourceContext } from '../../types'
 
 interface Props {
   errorId: string
   streamingText: string
   explanation: AIExplanation | null
+  sourceContext: SourceContext | null
   isLoading: boolean
   error: string | null
 }
 
 export function ExplanationPanel({
-  streamingText, explanation, isLoading, error
+  streamingText, explanation, isLoading, error, sourceContext
 }: Props) {
+
+  if (sourceContext) {
+    <SourceViewer context={sourceContext} />
+  }
 
   if (error) {
     return (
