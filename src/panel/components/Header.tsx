@@ -88,17 +88,51 @@ export function Header({ connected, errorCount, onSettings, onClear, errors, now
         Settings
       </button>
 
-      <button
-        onClick={onGodMode}
-        style={{
-            ...ghostBtn,
-            background: godMode ? 'var(--accent)' : 'none',
-            color: godMode ? '#fff' : 'var(--text-secondary)',
-            border: godMode ? 'none' : '1px solid var(--border)',
-        }}
-        >
-        God Mode
-        </button>
+<div
+  onClick={onGodMode}
+  style={{
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    cursor: 'pointer',
+    userSelect: 'none',
+  }}
+>
+  {/* Track */}
+  <div style={{
+    position: 'relative',
+    width: '28px',
+    height: '16px',
+    borderRadius: '8px',
+    background: godMode ? 'var(--accent)' : 'var(--border)',
+    transition: 'background 200ms ease',
+    flexShrink: 0,
+  }}>
+    {/* Thumb */}
+    <div style={{
+      position: 'absolute',
+      top: '2px',
+      left: godMode ? '14px' : '2px',
+      width: '12px',
+      height: '12px',
+      borderRadius: '50%',
+      background: '#fff',
+      transition: 'left 200ms ease',
+      boxShadow: '0 1px 2px rgba(0,0,0,0.3)',
+    }}/>
+  </div>
+
+  {/* Label */}
+  <span style={{
+    fontFamily: 'var(--font-ui)',
+    fontSize: '11px',
+    color: godMode ? 'var(--accent)' : 'var(--text-muted)',
+    transition: 'color 200ms ease',
+    fontWeight: godMode ? 600 : 400,
+  }}>
+    God Mode
+  </span>
+</div>
 
       <style>{`
         @keyframes pulse {
