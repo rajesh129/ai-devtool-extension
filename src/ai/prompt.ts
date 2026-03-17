@@ -1,4 +1,5 @@
 import type { ErrorPayload, SourceContext } from '../types'
+import { collectImports } from './sourcereader'
 
 export const SYSTEM_PROMPT = `You are an expert JavaScript debugger embedded in browser DevTools.
 
@@ -34,32 +35,48 @@ export function buildUserMessage(
 ): string {
   const parts: string[] = []
 
+  console.log({payload, sourceContext});
+
   if (payload.framework) parts.push(`**Framework:** ${payload.framework}`)
   parts.push(`**Error:** ${payload.message}`)
   parts.push(`**Type:** ${payload.type}`)
   parts.push(`**Page:** ${payload.pageUrl}`)
 
-  if (sourceContext) {
-    // This is the key upgrade — AI now sees the actual code
+  if (sourceContext && !sourceContext.isMinified) {
     const fileName = sourceContext.originalFile ?? sourceContext.fileName
     parts.push(`**File:** ${fileName}`)
     parts.push(`**Error at line:** ${sourceContext.errorLine}`)
-    parts.push(`\n**Source code (lines ${sourceContext.startLine}–${sourceContext.startLine + sourceContext.lines.length - 1}):**`)
 
-    // Add line numbers and highlight the error line
+    // Prepend imports so AI knows what each identifier refers to
+    const imports = sourceContext.fullSource
+      ? collectImports(sourceContext.fullSource)
+      : ''
+
+    // Build the code block with line numbers and error marker
     const numbered = sourceContext.lines.map((line, i) => {
       const lineNum = sourceContext.startLine + i
       const marker  = lineNum === sourceContext.errorLine ? '→ ' : '  '
       return `${marker}${String(lineNum).padStart(4)} | ${line}`
     }).join('\n')
 
-    parts.push(`\`\`\`\n${numbered}\n\`\`\``)
-    parts.push(`\nFocus your fix on the highlighted line (→) and surrounding context.`)
+    const codeSection = imports
+      ? `// --- imports ---\n${imports}\n\n// --- error location ---\n${numbered}`
+      : numbered
+
+    parts.push(`\n**Source code (enclosing block, line ${sourceContext.startLine}–${sourceContext.startLine + sourceContext.lines.length - 1}):**`)
+    parts.push(`\`\`\`typescript\n${codeSection}\n\`\`\``)
+    parts.push(`\nThe error occurred at the line marked →. Explain what this specific code is doing wrong.`)
+
+  } else if (sourceContext?.isMinified) {
+    parts.push(`**Note:** Source is minified — no original code available.`)
+    if (payload.stack) parts.push(`**Stack:**\n\`\`\`\n${payload.stack}\n\`\`\``)
+
   } else {
-    if (payload.source)  parts.push(`**Source:** ${payload.source}`)
-    if (payload.line)    parts.push(`**Location:** line ${payload.line}`)
-    if (payload.stack)   parts.push(`**Stack:**\n\`\`\`\n${payload.stack}\n\`\`\``)
+    if (payload.source) parts.push(`**Source:** ${payload.source}`)
+    if (payload.line)   parts.push(`**Location:** line ${payload.line}`)
+    if (payload.stack)  parts.push(`**Stack:**\n\`\`\`\n${payload.stack}\n\`\`\``)
   }
+  
 
   return parts.join('\n\n')
 }

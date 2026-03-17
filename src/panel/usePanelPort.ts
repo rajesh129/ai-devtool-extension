@@ -167,10 +167,17 @@ export function usePanelPort() {
 
   function initAiState(errorId: string) {
     setAiStates(prev => ({
-      ...prev,
-      [errorId]: { status: 'loading', streamText: '', explanation: null, error: null, sourceContext: prev[errorId]?.sourceContext ?? null, },
+        ...prev,
+        [errorId]: {
+        status:      'loading',
+        streamText:  '',
+        explanation: null,
+        error:       null,
+        // Preserve sourceContext if it already arrived — don't wipe it
+        sourceContext: prev[errorId]?.sourceContext ?? null,
+        },
     }))
-  }
+    }
 
   return { errors, connected, sendMessage, aiStates, initAiState, keyboardTriggeredId, godModeMessages }
 }

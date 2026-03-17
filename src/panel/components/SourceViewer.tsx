@@ -42,19 +42,12 @@ export function SourceViewer({ context }: Props) {
         }}>
           line {context.errorLine}
         </span>
-        {context.isMinified && (
-          <span style={{
-            padding: '1px 5px',
-            borderRadius: '3px',
-            background: 'var(--amber-bg)',
-            border: '1px solid var(--amber-border)',
-            color: 'var(--amber-text)',
-            fontSize: '9px',
-            fontFamily: 'var(--font-ui)',
-          }}>
-            source mapped
-          </span>
-        )}
+        <span style={{ fontFamily: 'var(--font-ui)', fontSize: '10px', color: 'var(--text-muted)' }}>
+            {context.isMinified
+                ? 'minified — source map resolved'
+                : `lines ${context.startLine}–${context.startLine + context.lines.length - 1} · enclosing block`
+            }
+        </span>
       </div>
 
       {/* Code lines */}

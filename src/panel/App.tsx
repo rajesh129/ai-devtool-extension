@@ -36,12 +36,17 @@ export default function App() {
 
   function handleExplain(err: ErrorPayload) {
     setSelectedId(err.id)
-    initAiState(err.id)
+
+    // Read sourceContext BEFORE initAiState wipes it
+    const existingSourceContext = aiStates[err.id]?.sourceContext ?? null
+
+    initAiState(err.id)   // this resets the state — sourceContext would be lost after this
+
     sendMessage({
-      kind: 'AI_REQUEST',
-      errorId: err.id,
-      payload: err,
-      sourceContext: aiStates[err.id]?.sourceContext ?? null,
+        kind: 'AI_REQUEST',
+        errorId: err.id,
+        payload: err,
+        sourceContext: existingSourceContext,   // ← now correctly preserved
     } satisfies MessageType)
   }
 

@@ -10,7 +10,8 @@ export async function explainError(
   onError: (message: string) => void
 ) {
   let fullText = ''
-
+    console.log(buildUserMessage(payload, sourceContext));
+    
   try {
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',

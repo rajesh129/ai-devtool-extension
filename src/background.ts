@@ -159,11 +159,35 @@ async function handleAIRequest(
     return
   }
 
-  await explainError(
-    payload, apiKey, sourceContext,
-    (chunk)        => { try { port.postMessage({ kind: 'AI_CHUNK', errorId, chunk } satisfies MessageType) } catch { /* port closed */ } },
-    (explanation)  => { try { port.postMessage({ kind: 'AI_DONE', errorId, explanation } satisfies MessageType) } catch { /* port closed */ } },
-    (message)      => { try { port.postMessage({ kind: 'AI_ERROR', errorId, message } satisfies MessageType) } catch { /* port closed */ } }
+  // Always attempt re-fetch regardless of what was passed —
+  // this eliminates the race condition entirely
+  let freshContext: SourceContext | null = sourceContext
+
+  if (payload.source && payload.line !== null) {
+    try {
+      console.log('[AI DevTools] Re-fetching source for explain:', payload.source)
+      const refetched = await resolveSourceContext(
+        payload.source,
+        payload.line,
+        payload.column,
+        payload.pageUrl
+      )
+      if (refetched) {
+        freshContext = refetched
+        console.log('[AI DevTools] Source re-fetch success:', refetched.originalFile ?? refetched.fileName)
+      } else {
+        console.warn('[AI DevTools] Source re-fetch returned null — using cached context')
+      }
+    } catch (err) {
+      console.warn('[AI DevTools] Source re-fetch failed:', err)
+      // freshContext stays as whatever was passed
+    }
+  }
+
+  await explainError(payload, apiKey, freshContext,
+    (chunk)       => { try { port.postMessage({ kind:'AI_CHUNK', errorId, chunk } satisfies MessageType) } catch { /* port closed */ } },
+    (explanation) => { try { port.postMessage({ kind:'AI_DONE', errorId, explanation } satisfies MessageType) } catch { /* port closed */ } },
+    (message)     => { try { port.postMessage({ kind:'AI_ERROR', errorId, message } satisfies MessageType) } catch { /* port closed */ } }
   )
 }
 

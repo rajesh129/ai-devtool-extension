@@ -18,7 +18,7 @@ export function ExplanationPanel({
 }: Props) {
 
   if (sourceContext) {
-    <SourceViewer context={sourceContext} />
+    return <SourceViewer context={sourceContext} />
   }
 
   if (error) {

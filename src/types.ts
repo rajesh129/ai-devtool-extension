@@ -5,6 +5,7 @@ export interface SourceContext {
   startLine: number          // first line of the snippet
   isMinified: boolean        // true if source map was used
   originalFile: string | null // original path from source map
+  fullSource: string | null
 }
 
 export interface ErrorPayload {
