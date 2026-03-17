@@ -3,8 +3,6 @@ import type { ErrorPayload, MessageType, SourceContext } from './types'
 import { explainError } from './ai/openai'
 import { resolveSourceContext } from './ai/sourcereader'
 import {
-  ANALYSE_SYSTEM_PROMPT,
-  REVIEW_SYSTEM_PROMPT,
   buildAnalyseMessage,
   buildReviewMessage,
 } from './ai/godmode'
@@ -12,6 +10,9 @@ import type { AnalysisResult, ReviewResult } from './types'
 
 let devtoolsPort:    chrome.runtime.Port | null = null   // panel React app
 let devtoolsApiPort: chrome.runtime.Port | null = null   // devtools.ts context
+
+const WRAPPER_API_URL_REVIEW = "http://0.0.0.0:8000/api/v1/review";
+const WRAPPER_API_URL_ANALYZE = "http://0.0.0.0:8000/api/v1/analyze";
 
 chrome.runtime.onConnect.addListener((port) => {
 
@@ -184,11 +185,14 @@ async function handleAIRequest(
     }
   }
 
-  await explainError(payload, apiKey, freshContext,
-    (chunk)       => { try { port.postMessage({ kind:'AI_CHUNK', errorId, chunk } satisfies MessageType) } catch { /* port closed */ } },
-    (explanation) => { try { port.postMessage({ kind:'AI_DONE', errorId, explanation } satisfies MessageType) } catch { /* port closed */ } },
-    (message)     => { try { port.postMessage({ kind:'AI_ERROR', errorId, message } satisfies MessageType) } catch { /* port closed */ } }
+  await explainError(
+    payload,
+    freshContext,
+    (chunk)       => { try { port.postMessage({ kind: 'AI_CHUNK', errorId, chunk } satisfies MessageType) } catch {/* port closed */} },
+    (explanation) => { try { port.postMessage({ kind: 'AI_DONE', errorId, explanation } satisfies MessageType) } catch {/* port closed */} },
+    (message)     => { try { port.postMessage({ kind: 'AI_ERROR', errorId, message } satisfies MessageType) } catch {/* port closed */} }
   )
+
 }
 
 async function handleGodMode(
@@ -205,7 +209,6 @@ async function handleGodMode(
     return
   }
 
-  const systemPrompt = mode === 'analyse' ? ANALYSE_SYSTEM_PROMPT : REVIEW_SYSTEM_PROMPT
   const userMessage  = mode === 'analyse'
     ? buildAnalyseMessage(fileName, source)
     : buildReviewMessage(fileName, source)
@@ -213,23 +216,21 @@ async function handleGodMode(
   // Signal the panel that processing has started
   port.postMessage({ kind: 'GOD_CHUNK', mode, chunk: '' } satisfies MessageType)
 
+  console.log(userMessage);
+
+  const url = mode === 'analyse' ? WRAPPER_API_URL_ANALYZE : WRAPPER_API_URL_REVIEW
+  
+
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const response = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${apiKey}`,
+        'X-Auth-Key': `API_KEY_PLACEHOLDER`, // Optional: if your wrapper API requires auth, set it up and include here
+        'X-Client-ID': 'X_CLIENT_ID', // Optional: identify your extension
       },
       body: JSON.stringify({
-        model: 'gpt-4o',
-        stream: false,                              // ← no streaming
-        max_tokens: 3000,
-        temperature: 0.1,
-        response_format: { type: 'json_object' },  // ← guaranteed valid JSON
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user',   content: userMessage  },
-        ],
+        code: userMessage,
       }),
     })
 
@@ -243,35 +244,59 @@ async function handleGodMode(
     }
 
     const data    = await response.json()
-    const content = data.choices?.[0]?.message?.content ?? ''
+    console.log('[AI DevTools] God Mode wrapper response:', {
+  model_used:        data.model_used,
+  prompt_tokens:     data.prompt_tokens,
+  completion_tokens: data.completion_tokens,
+  total_tokens:      data.total_tokens,
+})
 
-    // With json_object mode this is always valid — no extraction needed
-    const parsed = JSON.parse(content)
+if (!data.reply) {
+  port.postMessage({
+    kind: 'GOD_ERROR',
+    message: 'Empty reply from wrapper API',
+  } satisfies MessageType)
+  return
+}
 
-    if (mode === 'analyse') {
-      const analysisResult: AnalysisResult = {
-        fileName,
-        codeQuality:     parsed.codeQuality     ?? [],
-        vulnerabilities: parsed.vulnerabilities ?? [],
-        analyzedAt:      Date.now(),
-      }
-      port.postMessage({
-        kind: 'GOD_ANALYSE_DONE',
-        result: analysisResult,
-      } satisfies MessageType)
+// reply is a stringified JSON — parse it
+// Same pattern as error explanation wrapper
+let parsed: any
+try {
+  parsed = JSON.parse(repairTruncatedJSON(data.reply))
+} catch (err) {
+  console.error('[AI DevTools] God Mode reply parse failed after repair:', err)
+  port.postMessage({
+    kind: 'GOD_ERROR',
+    message: 'AI response was truncated or malformed. Try again.',
+  } satisfies MessageType)
+  return
+}
 
-    } else {
-      const reviewResult: ReviewResult = {
-        fileName,
-        summary:    parsed.summary  ?? '',
-        comments:   parsed.comments ?? [],
-        reviewedAt: Date.now(),
-      }
-      port.postMessage({
-        kind: 'GOD_REVIEW_DONE',
-        result: reviewResult,
-      } satisfies MessageType)
-    }
+if (mode === 'analyse') {
+  const analysisResult: AnalysisResult = {
+    fileName,
+    codeQuality:     parsed.codeQuality     ?? [],
+    vulnerabilities: parsed.vulnerabilities ?? [],
+    analyzedAt:      Date.now(),
+  }
+  port.postMessage({
+    kind: 'GOD_ANALYSE_DONE',
+    result: analysisResult,
+  } satisfies MessageType)
+
+} else {
+  const reviewResult: ReviewResult = {
+    fileName,
+    summary:    parsed.summary  ?? '',
+    comments:   parsed.comments ?? [],
+    reviewedAt: Date.now(),
+  }
+  port.postMessage({
+    kind: 'GOD_REVIEW_DONE',
+    result: reviewResult,
+  } satisfies MessageType)
+}
 
   } catch (err: any) {
     console.error('[AI DevTools] God Mode error:', err)
@@ -291,6 +316,54 @@ async function storeError(payload: ErrorPayload) {
   const existing = await loadStoredErrors()
   const updated  = [payload, ...existing].slice(0, 50)
   await chrome.storage.session.set({ errors: updated })
+}
+
+function repairTruncatedJSON(raw: string): string {
+  let text = raw.trim()
+
+  // Remove any trailing comma before attempting to close structures
+  text = text.replace(/,\s*$/, '')
+
+  // Track what needs closing by scanning the string
+  const stack: string[] = []
+  let inString = false
+  let escape   = false
+
+  for (const char of text) {
+    if (escape) {
+      escape = false
+      continue
+    }
+
+    if (char === '\\' && inString) {
+      escape = true
+      continue
+    }
+
+    if (char === '"') {
+      inString = !inString
+      continue
+    }
+
+    if (inString) continue
+
+    if (char === '{') stack.push('}')
+    if (char === '[') stack.push(']')
+    if (char === '}' || char === ']') stack.pop()
+  }
+
+  // If we're mid-string, close it first
+  if (inString) text += '"'
+
+  // Remove trailing colon or comma that was left hanging
+  // e.g. "details": (no value) or "score": (no value)
+  text = text.replace(/:\s*$/, ': ""')
+  text = text.replace(/,\s*"[^"]*"\s*:\s*$/, '')
+
+  // Close all open structures in reverse order
+  text += stack.reverse().join('')
+
+  return text
 }
 
 // function extractJSON(text: string): any {
